@@ -1,9 +1,7 @@
 % AE 352 Fall 2026 -- reproducible preliminary design review report.
-% For Overleaf, import the companion ZIP containing this file and figures/.
-% BEFORE SUBMISSION: replace XX with team number, verify contribution entries,
-% and add the team's real public or accessible GitHub repository URL.
+
 \documentclass[11pt,letterpaper]{article}
-% Overleaf has Latin Modern; the minimal local validation runtime may not.
+
 \IfFileExists{lmodern.sty}{\usepackage[T1]{fontenc}\usepackage{lmodern}}{\usepackage[OT1]{fontenc}}
 \usepackage{amsmath,amssymb,bm}
 \usepackage{microtype}
@@ -14,7 +12,7 @@
 \usepackage[margin=0.86in,headheight=14pt,headsep=0.28in]{geometry}
 \usepackage{graphicx}
 \usepackage{array,booktabs,tabularx}
-% Full siunitx on Overleaf; tiny fallback for slim local TeX runtimes.
+
 \IfFileExists{siunitx.sty}{\usepackage{siunitx}\sisetup{per-mode=symbol,detect-all}}{}
 \providecommand{\SI}[2]{\ensuremath{#1\,\mathrm{#2}}}
 \providecommand{\si}[1]{\ensuremath{\mathrm{#1}}}
