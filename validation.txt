@@ -1,0 +1,47 @@
+PASS | Proper rotation (0, 0, 0) | 
+PASS | Proper rotation (0.3, -0.2, 0.8) | 
+PASS | Proper rotation (-0.4, 0.5, -0.6) | 
+PASS | Mixer inverse [6000, 6000, 6000, 6000] | 
+PASS | Mixer inverse [5000, 5500, 6000, 6500] | 
+PASS | Mass closure | 
+PASS | Positive physical inertia | 
+PASS | Hover equilibrium | 
+PASS | hover finite, strictly increasing time | 
+PASS | hover rotor and torque bounds | 
+PASS | hover ground and energy bounds | 
+PASS | hover independent power integral | CSV trapezoid 11.771200 Wh; ODE 11.771200 Wh
+PASS | hover current screening | 
+PASS | hover_recovery finite, strictly increasing time | 
+PASS | hover_recovery rotor and torque bounds | 
+PASS | hover_recovery ground and energy bounds | 
+PASS | hover_recovery independent power integral | CSV trapezoid 13.246586 Wh; ODE 13.246586 Wh
+PASS | hover_recovery current screening | 
+PASS | circle finite, strictly increasing time | 
+PASS | circle rotor and torque bounds | 
+PASS | circle ground and energy bounds | 
+PASS | circle independent power integral | CSV trapezoid 5.886281 Wh; ODE 5.886280 Wh
+PASS | circle current screening | 
+PASS | circle_recovery finite, strictly increasing time | 
+PASS | circle_recovery rotor and torque bounds | 
+PASS | circle_recovery ground and energy bounds | 
+PASS | circle_recovery independent power integral | CSV trapezoid 7.366054 Wh; ODE 7.365927 Wh
+PASS | circle_recovery current screening | 
+PASS | mission finite, strictly increasing time | 
+PASS | mission rotor and torque bounds | 
+PASS | mission ground and energy bounds | 
+PASS | mission independent power integral | CSV trapezoid 15.814305 Wh; ODE 15.811276 Wh
+PASS | mission current screening | 
+INFO | leg 6-11: integrated horizontal path average = 0.9999335 m/s
+INFO | leg 18-23: integrated horizontal path average = 0.9999343 m/s
+PASS | hover_recovery post-acquisition duration and tracking | 
+PASS | circle_recovery post-acquisition duration and tracking | 
+PASS | Circle radius/speed after acquisition | 
+PASS | G3 two leg distances and speeds | 
+PASS | G3 stopping and yaw | 
+PASS | G3 actual descending ground event | 
+PASS | Combined energy screen | 
+PASS | Time-step convergence | 
+PASS | Sensitivity J x 0.5 landing and energy | energy 15.7725 Wh; peak descent 0.00760 m/s; yaw 90.190 deg; pack current 50.98 A
+PASS | Sensitivity J x 1.5 landing and energy | energy 15.8532 Wh; peak descent 0.00781 m/s; yaw 90.544 deg; pack current 57.55 A
+
+43/43 numerical checks passed. These are NOT hardware certification or instructor-approved tolerances.

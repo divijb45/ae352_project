@@ -1,0 +1,560 @@
+\documentclass[11pt,letterpaper]{article}
+\IfFileExists{lmodern.sty}{\usepackage[T1]{fontenc}\usepackage{lmodern}}{\usepackage[OT1]{fontenc}}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{microtype}
+\IfFileExists{lmodern.sty}{}{\microtypesetup{expansion=false}}
+\ifdefined\pdfmapfile
+  \pdfmapfile{+cm.map} \pdfmapfile{+cmextra.map} \pdfmapfile{+symbols.map}
+\fi
+\usepackage[margin=0.86in,headheight=14pt,headsep=0.28in]{geometry}
+\usepackage{graphicx}
+\usepackage{array,booktabs,tabularx}
+% Full siunitx on Overleaf; tiny fallback for slim local TeX runtimes.
+\IfFileExists{siunitx.sty}{\usepackage{siunitx}\sisetup{per-mode=symbol,detect-all}}{}
+\providecommand{\SI}[2]{\ensuremath{#1\,\mathrm{#2}}}
+\providecommand{\si}[1]{\ensuremath{\mathrm{#1}}}
+\providecommand{\ang}[1]{\ensuremath{#1^\circ}}
+\providecommand{\percent}{\%}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{float}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{setspace}
+\usepackage{caption}
+\usepackage{hyperref}
+
+\definecolor{navy}{HTML}{182D4B}
+\definecolor{blue}{HTML}{176C94}
+\definecolor{pale}{HTML}{E9F2F7}
+\definecolor{alert}{HTML}{A83E45}
+\hypersetup{colorlinks=true,linkcolor=navy,urlcolor=blue,citecolor=blue,
+  pdftitle={AE352 Quadcopter Digital Twin -- Final Report},
+  pdfauthor={Divij Butte, Maya Anderson, Andrew Park, and Henry Darlage}}
+\setstretch{1.0} % RR2: exactly single-spaced 11 pt body text
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt}
+\titleformat{\section}{\large\bfseries\color{navy}}{\thesection.}{.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{navy}}{\thesubsection}{.6em}{}
+\titlespacing*{\section}{0pt}{13pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt}{4pt}
+\captionsetup{font=small,labelfont={bf,color=navy},skip=5pt}
+\setlist[itemize]{leftmargin=1.25em,topsep=3pt,itemsep=2pt}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\footnotesize\color{navy}AE 352 \;|\; Fall 2026}
+\rhead{\footnotesize\color{navy}Quadcopter Digital Twin}
+\cfoot{\footnotesize\thepage}
+\renewcommand{\headrulewidth}{0.35pt}
+
+\newcommand{\teamnumber}{07} % EDIT: assigned team number
+\newcommand{\Rmat}{\mathbf{R}}
+\newcommand{\Ibody}{\mathbf{I}}
+\newcommand{\eb}{\mathbf{e}_3}
+\newcommand{\omegab}{\bm{\omega}}
+\newcommand{\rvec}{\mathbf{r}}
+\newcommand{\vvec}{\mathbf{v}}
+\newcommand{\tauvec}{\bm{\tau}}
+\newcommand{\Omegas}{\bm{\Omega}}
+\newcommand{\notverified}{\textcolor{alert}{\textbf{Needs team confirmation.}}}
+
+\providecommand{\clip}{\operatorname{clip}}
+\newcommand{\fig}[3]{\par\smallskip{\centering
+\includegraphics[width=#1\linewidth]{figures/#2}\par
+\captionof{figure}{#3}\par}\smallskip}
+\input{metrics.tex}
+
+\begin{document}
+\begin{center}
+  {\small\bfseries\color{blue} UNIVERSITY OF ILLINOIS URBANA--CHAMPAIGN\\
+  AE 352 \(\cdot\) Aerospace Dynamical Systems \(\cdot\) Fall 2026}\par
+  \vspace{9pt}
+  {\LARGE\bfseries\color{navy}Six-Degree-of-Freedom Quadcopter Digital Twin}\par
+  \vspace{4pt}
+  {\large Final Design Report}\par
+  \vspace{7pt}
+  {\normalsize Team \teamnumber\;\(\cdot\)\; December 2026}\par
+  \vspace{6pt}
+  \begin{tabular}{@{}ll@{}}
+  \textbf{Divij Butte} & Lead Engineer and Report Integration\\
+  \textbf{Maya Anderson} & Design Engineer\\
+  \textbf{Andrew Park} & Software and Implementation Lead\\
+  \textbf{Henry Darlage} & Procurement and Quality Control
+  \end{tabular}
+\end{center}
+\vspace{5pt}\hrule\vspace{8pt}
+
+\section{Introduction}
+A quadrotor is a small drone with four rotors that can take off vertically,
+hover, and maneuver by changing rotation speeds of each rotor. Two rotors spin
+clockwise and two counterclockwise, so their reaction torques mostly cancel, which allows the drone to hover without turning. Since each rotor is controlled separately,
+the vehicle is mechanically simple, easy to maneuver, and able to carry a payload
+that is heavy compared to its own weight. Quadrotors started out mostly in
+military reconnaissance, but they are now also used for traffic monitoring,
+infrastructure inspection, package delivery, and search and rescue \cite{kim,shakhatreh}.
+In search and rescue, for example, first responders have tried small drones with
+thermal cameras to cover wide or rough terrain with less manpower than a ground
+team would need \cite{dhs}.
+
+Designing and flying a quadrotor requires a clear understanding of its
+dynamics. A quadrotor has six rigid-body degrees of freedom (three translations
+and three rotations) but only four control inputs, the motor
+shaft torques that govern the individual rotor speeds. The resultant
+rotor thrust acts primarily along the body-fixed vertical direction, so
+horizontal motion requires first tilting the vehicle. Translational motion,
+attitude, and individual rotor speeds must therefore be modeled together
+\cite{mahony}.
+
+This project develops a nonlinear dynamical model of a symmetric \(X\)-configured
+quadrotor. The assignment requires \emph{six rigid-body degrees of freedom},
+gravity, four rotor-generated lift forces, and state changes caused solely by
+individual motor torques acting through rotor speeds. The physical design must
+have a total mass between \SI{0.1}{kg} and \SI{10}{kg}, use commercial motor,
+propeller, and battery data, and retain sufficient battery energy to complete
+the specified maneuvers. Our team retained the \SI{2.0}{kg} loaded design target. The
+component estimate is \SI{\DryMass}{kg} before payload, with the
+remaining \SI{\PayloadMass}{kg} allocated to a proposed centered test
+ballast. The loaded mass and inertia estimates are design assumptions,
+not measurements of an assembled vehicle.
+
+Our "digital twin" must meet three requirements given to us. The three required demonstrations are: (G1) hover at \(z=\SI{1}{m}\) for
+\SI{120}{s}; (G2) follow a \SI{2}{m}-radius circle at
+\SI{0.5}{m/s} and \SI{1}{m} altitude for at least \SI{60}{s}; and
+(G3) take off vertically to \SI{1}{m} altitude,
+complete two \SI{5}{m} straight-line legs at a
+target average speed of \SI{1}{m/s}, with a hover
+and \ang{90} left yaw between them, stop again,
+and land vertically at a descent speed no greater
+than \SI{0.01}{m/s}.
+This final report derives the equations, checks the component choice, and
+presents numerical demonstrations with a separate, reproducible Python
+prototype. 
+
+The rest of this report is organized as follows. Section~2 defines the
+coordinate systems and assumptions, derives the translational and rotational
+equations of motion. Section~3 presents and discusses the
+simulation results for each performance goal and describes the selected real-world components and the
+resulting mass and cost.  Section~4 lists the contributions
+of each team member.
+
+\section{Mathematical Description of the Model}
+\subsection{Coordinates, conventions, and assumptions}
+The inertial frame \(\mathcal I\) has \(z\) positive upward, \(x\) forward
+along the initial flight direction, and \(y\) to the \emph{left}.
+The body frame \(\mathcal B\) shares its origin with the center of mass;
+\(x_b\) points toward the drone's nose, \(y_b\) left, and \(z_b\) upward.
+Both frames are right-handed. The attitude uses yaw--pitch--roll Euler angles:
+\(\phi\) is roll about \(x_b\), \(\theta\) pitch about an intermediate
+\(y\)-axis, and \(\psi\) yaw about inertial \(+z\). Positive yaw is a
+\emph{left} turn. Body angular velocity is
+\(\omegab=(p,q,r)^T\); \(p,q,r\) are \emph{not} generally equal to
+\(\dot\phi,\dot\theta,\dot\psi\).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{figures/352 coordinate system.jpg}
+\caption{Body-fixed axes (green) and global axes (red). Positive roll
+  \(\phi\), pitch \(\theta\), and yaw \(\psi\) follow the right-hand rule:
+  positive roll lifts the left side, positive pitch tips the nose down, and
+  positive yaw turns the drone left.}
+\label{fig:coords}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.6\linewidth]{figures/352 rotation direction.jpg}
+\caption{Consistent top-view rotor numbering and spin directions.
+  Rotor 1 is front-right; 2 rear-right; 3 rear-left; 4 front-left.
+  This defines all torque signs in the model.}
+\label{fig:layout}
+\end{figure}
+
+The model assumes a rigid, constant-mass airframe with a symmetric
+rotor layout and centered component placement in the horizontal plane.
+The body origin is the loaded center of mass, estimated to be
+\COMz{} mm below the rotor plane. The diagonal inertia tensor retains
+unequal $I_{xx}$ and $I_{yy}$ because of the rectangular battery and
+payload. Rotor thrust is $F_i=k_f\Omega_i^2$, and aerodynamic shaft
+torque is $Q_{a,i}=k_m\Omega_i^2$. Gravity is constant,
+$g=\SI{9.80665}{m/s^2}$. Body drag, rotor gyroscopic cross-coupling,
+ground effect, gusts, structural flexibility and battery voltage sag
+are neglected. Rotor spin acceleration and its yaw reaction are retained.
+Ground support is included during startup, and the first downward
+crossing of the landing plane terminates the airborne integration.
+All position and attitude states are assumed available for feedback.
+
+\begin{table}[ht]
+\centering\small
+\caption{Symbols used in the equations (SI units unless noted).}
+\begin{tabularx}{\linewidth}{@{}lX lX@{}}
+\toprule
+Symbol & Meaning & Symbol & Meaning\\ \midrule
+\(m,\,g\) & Total mass; gravity & \(\rvec,\vvec\) & Inertial position; velocity\\
+\(\phi,\theta,\psi\) & Roll, pitch, yaw (rad) & \(p,q,r\) & Body angular rates (rad/s)\\
+\(\Rmat\) & Body-to-inertial rotation & \(\Ibody\) & Body inertia (kg m\(^2\))\\
+\(F_i,T\) & Individual; total thrust (N) & \(\tauvec\) & Net body torque (N m)\\
+\(\Omega_i\) & Rotor speed (rad/s) & \(Q_{m,i}\) & Applied motor shaft torque (N m)\\
+\(k_f,k_m\) & Thrust; reaction coefficients & \(L,d\) & Arm radius; axis offset (m)\\
+\(J_r\) & Rotor axial inertia (kg m\(^2\)) & \(E\) & Electrical energy used (Wh)\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Translation: Newton's second law and the 3--2--1 rotation}
+The matrix \(\Rmat\) rotates body-frame vectors into inertial coordinates:
+\begin{align}
+\Rmat&=R_z(\psi)R_y(\theta)R_x(\phi)\\[-2pt]
+&=\begin{bmatrix}
+c_\psi c_\theta & c_\psi s_\theta s_\phi-s_\psi c_\phi & c_\psi s_\theta c_\phi+s_\psi s_\phi\\
+s_\psi c_\theta & s_\psi s_\theta s_\phi+c_\psi c_\phi & s_\psi s_\theta c_\phi-c_\psi s_\phi\\
+-s_\theta & c_\theta s_\phi & c_\theta c_\phi
+\end{bmatrix},\label{eq:R}
+\end{align}
+where \(c_\alpha=\cos\alpha\) and \(s_\alpha=\sin\alpha\).
+Since all four rotor thrusts point along \(+z_b\), force balance is
+\begin{equation}
+  m\ddot{\rvec}=-mg\eb+\Rmat\begin{bmatrix}0\\0\\T\end{bmatrix},
+  \qquad T=k_f\sum_{i=1}^{4}\Omega_i^2,\qquad \eb=(0,0,1)^T.
+  \label{eq:translation}
+\end{equation}
+Thus the three inertial translational equations are
+\begin{align}
+ \ddot x &= \frac{T}{m}(c_\psi s_\theta c_\phi+s_\psi s_\phi),\\
+ \ddot y &= \frac{T}{m}(s_\psi s_\theta c_\phi-c_\psi s_\phi),\\
+ \ddot z &= \frac{T}{m}c_\phi c_\theta-g. \label{eq:z}
+\end{align}
+In level hover \((\phi,\theta)=(0,0)\), so \(T=mg\).
+
+\subsection{Rotation: body rates, transport theorem, and inertia}
+The 3--2--1 Euler-angle convention produces the body-rate relation
+\begin{equation}
+ \begin{bmatrix}p\\q\\r\end{bmatrix}=
+ \begin{bmatrix}1&0&-\sin\theta\\0&\cos\phi&\sin\phi\cos\theta\\
+ 0&-\sin\phi&\cos\phi\cos\theta\end{bmatrix}
+ \begin{bmatrix}\dot\phi\\\dot\theta\\\dot\psi\end{bmatrix}.
+ \label{eq:rates}
+\end{equation}
+Inverting for \(|\theta|<\ang{90}\) gives
+\begin{align}
+ \dot\phi&=p+(q\sin\phi+r\cos\phi)\tan\theta,\\
+ \dot\theta&=q\cos\phi-r\sin\phi,\\
+ \dot\psi&=(q\sin\phi+r\cos\phi)/\cos\theta.
+ \label{eq:eulerinverse}
+\end{align}
+The Euler representation is singular at \(\theta=\pm\ang{90}\), outside the
+intended low-tilt mission envelope. With body angular momentum
+\(\mathbf H_B=\Ibody\omegab\), the transport theorem gives
+\(\left(d\mathbf H/dt\right)_{\mathcal I}
+ =\left(d\mathbf H/dt\right)_{\mathcal B}+\omegab\times\mathbf H\).
+Equating this to the external torque yields
+\begin{equation}
+ \Ibody\dot\omegab+\omegab\times(\Ibody\omegab)=\tauvec,
+ \qquad \Ibody=\operatorname{diag}(I_{xx},I_{yy},I_{zz}).
+ \label{eq:eulerbody}
+\end{equation}
+The component equations are
+\begin{align}
+ I_{xx}\dot p&=\tau_x+(I_{yy}-I_{zz})qr,\\
+ I_{yy}\dot q&=\tau_y+(I_{zz}-I_{xx})pr,\\
+ I_{zz}\dot r&=\tau_z+(I_{xx}-I_{yy})pq. \label{eq:rigidbody}
+\end{align}
+Fourfold symmetry of the rotor layout does not guarantee
+$I_{xx}=I_{yy}$ for the loaded vehicle. The estimated battery and payload
+mass distributions give unequal transverse inertias, so all three
+cross terms are retained.
+
+\subsection{Rotor force/torque allocation and actuator dynamics}
+For the rotor positions in Figure~\ref{fig:layout}, the adjacent-axis offset
+is \(d=L/\sqrt2\) and the force-generated roll and pitch torques are
+\begin{equation}
+ \tau_x=d(-F_1-F_2+F_3+F_4),\quad
+ \tau_y=d(-F_1+F_2+F_3-F_4).
+ \label{eq:rollpitch}
+\end{equation}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/352 lengths.jpg}
+\caption{Top-view dimensions. $L=\SI{170}{mm}$ is the horizontal distance from
+the vehicle centerline to each motor axis, \(d=L/\sqrt2=\SI{120.2}{mm}\) is the
+  offset of each motor along the \(x\) and \(y\) axes, and the overall span
+  of the swept propeller discs is \SI{469}{mm}.}
+\label{fig:lengths}
+\end{figure}
+Define spin signs \(s=(+1,-1,+1,-1)\), positive for counterclockwise
+rotor spin viewed from above. In a steady rotor operating state, the
+body's reaction yaw torque is approximately
+\begin{equation}
+ \tau_z\simeq -k_m(\Omega_1^2-\Omega_2^2+\Omega_3^2-\Omega_4^2).
+ \label{eq:yawsteady}
+\end{equation}
+This produces the control allocation matrix
+\begin{equation}
+\begin{bmatrix}T\\\tau_x\\\tau_y\\\tau_z\end{bmatrix}
+=\begin{bmatrix}
+k_f&k_f&k_f&k_f\\
+-dk_f&-dk_f&dk_f&dk_f\\
+-dk_f&dk_f&dk_f&-dk_f\\
+-k_m&k_m&-k_m&k_m
+\end{bmatrix}
+\begin{bmatrix}\Omega_1^2\\\Omega_2^2\\\Omega_3^2\\\Omega_4^2\end{bmatrix}.
+\label{eq:allocation}
+\end{equation}
+Setting \(a=T/k_f\), \(b=\tau_x/(dk_f)\),
+\(c=\tau_y/(dk_f)\), \(e=\tau_z/k_m\) gives
+\begin{equation}
+\begin{aligned}
+u_1&=(a-b-c-e)/4,&
+u_2&=(a-b+c+e)/4,\\
+u_3&=(a+b+c-e)/4,&
+u_4&=(a+b-c+e)/4.
+\end{aligned}\label{eq:inverse}
+\end{equation}
+
+The raw squared-speed allocations $u_i$ are
+converted into physically admissible angular-speed
+commands:
+\begin{equation}
+\Omega_{i,\mathrm{cmd}}
+=\sqrt{\clip(u_i,0,\Omega_{\max}^2)}.
+\end{equation}
+Here the squared quantity on the right denotes the raw allocation in
+Eq.~\eqref{eq:inverse}, before clipping. 
+The flight controller does \emph{not} command \(T\) or \(\tau\) directly. It commands four motor torques
+\(Q_{m,i}\) which change
+four actual rotor speeds according to
+\begin{equation}
+ J_r\dot\Omega_i=Q_{m,i}-k_m\Omega_i^2,\qquad
+ Q_{m,i}=\operatorname{clip}_{[0,Q_{\max}]}
+ \left(k_m\Omega_i^2+\frac{J_r}{\tau_m}
+ (\Omega_{i,\mathrm{cmd}}-\Omega_i)\right).
+ \label{eq:motordynamics}
+\end{equation}
+Because accelerating rotors also exchange angular momentum with the
+airframe, the \emph{transient} yaw body torque implemented numerically is
+\(\tau_z=-\sum_i s_i Q_{m,i}\), which reduces to
+Eq.~\eqref{eq:yawsteady} when rotor accelerations vanish. The small
+gyroscopic coupling from spinning rotors is neglected.
+\textbf{Ground constraint.} Initially the motors spool from rest on an ideal level surface, with normal reaction $N=mg-T$ and zero pose rates until $T=mg$ is crossed upward. The airborne equations then apply. The airborne solver detects any downward crossing of $z=0$ after initial liftoff; an early crossing invalidates the mission. The pre-contact velocity is reported; post-impact bouncing, gear deformation and motor shutdown are outside the simulation. No altitude is artificially clamped during flight. Here $z=0$ denotes the idealized landing datum for the modeled vehicle, rather than an independently measured CoM height above the physical floor.
+
+\subsection{Complete state, numerical controller, and inertia model}
+The full model retains six configuration coordinates, six associated rigid-body
+velocities, four rotor speeds, and an energy accumulator:
+\begin{equation}
+ \mathbf s=(x,y,z,\phi,\theta,\psi,v_x,v_y,v_z,p,q,r,
+ \Omega_1,\Omega_2,\Omega_3,\Omega_4,E)^T. \label{eq:state}
+\end{equation}
+It therefore has \emph{six rigid-body degrees of freedom} and 17 first-order
+states. 
+
+The inertial outer loop commands $\mathbf a_c=\ddot{\mathbf x}_{ref}+K_p(\mathbf x_{ref}-\mathbf x)+K_d(\dot{\mathbf x}_{ref}-\mathbf v)$, with $K_p=\operatorname{diag}(8,8,6)$ s$^{-2}$ and $K_d=\operatorname{diag}(5,5,4.5)$ s$^{-1}$. Vertical acceleration is limited to $\pm3$ m/s$^2$, and horizontal acceleration is limited to the thrust-vector direction corresponding to a nominal commanded tilt of 20$^\circ$. The command $\mathbf F_c=m(\mathbf a_c+g\eb)$ gives $T_c=\|\mathbf F_c\|$ and $\mathbf b_3=\mathbf F_c/T_c$. For reference yaw $\psi_d$ (where $s_{\psi_d}=\sin\psi_d$ and $c_{\psi_d}=\cos\psi_d$), $\phi_d=\arcsin(s_{\psi_d}b_{3x}-c_{\psi_d}b_{3y})$ and $\theta_d=\operatorname{atan2}(c_{\psi_d}b_{3x}+s_{\psi_d}b_{3y},b_{3z})$. An attitude PD loop uses gains $K_\eta=(1.15,1.15,0.070)$ N m/rad and $K_\omega=(0.34,0.34,0.075)$ N m s/rad. Reference body rates and accelerations are obtained from centered 5 ms differences of the reference attitude and the body-rate transformation in Eq.~\eqref{eq:rates}; feedforward adds $\Ibody\dot{\omegab}_{ref}+\omegab_{ref}\times\Ibody\omegab_{ref}$. The yaw error is wrapped to $[-\pi,\pi)$. The requested torques and thrust enter the mixer, not the plant.
+
+For a component of mass $m_j$, center $\mathbf r_j$ and principal dimensions $(a_j,b_j,c_j)$, the CoM and inertia follow from
+\begin{equation}
+\mathbf r_C=\frac{\sum_jm_j\mathbf r_j}{m},\qquad
+\Ibody=\sum_j\left[\Ibody_{j,C}+m_j(\|\Delta\mathbf r_j\|^2\mathbf 1-\Delta\mathbf r_j\Delta\mathbf r_j^T)\right],
+\end{equation}
+where $\mathbf 1$ is the identity matrix, $\Delta\mathbf r_j=\mathbf r_j-\mathbf r_C$ and a rectangular component has $\Ibody_{j,C}=m_j\operatorname{diag}(b_j^2+c_j^2,a_j^2+c_j^2,a_j^2+b_j^2)/12$. Arms use slender-rod inertia and propellers use azimuth-averaged blade inertia. The estimated CoM is \COMz{} mm below the rotor plane. The proposed ballast, battery and frame geometry are specified in the source code.
+
+\begin{center}\begin{tabularx}{\linewidth}{@{}lXl@{}}\toprule
+Parameter & Value & Basis\\\midrule
+$m$, $L$, prop radius & 2.000 kg; 0.170 m; 0.1143 m & Loaded design\\
+$(I_{xx},I_{yy},I_{zz})$ & $(\Ixx,\Iyy,\Izz)$ kg m$^2$ & Component estimate\\
+$k_f$, $k_m$ & $\KF\times10^{-5}$; $\KM\times10^{-7}$ (SI) & 1000 gf / 9372 rpm; assumed ratio\\
+$J_r$, $\tau_m$, $Q_{\max}$ & $8.5\times10^{-5}$ kg m$^2$; 0.12 s; 0.20 N m & Estimated / assumed\\
+$\Omega_{\max}$ & 9372 rpm (981.4 rad/s) & Conservative design cap\\\bottomrule\end{tabularx}\end{center}
+A 17.86 g, 9-inch propeller approximated as a slender rod has $J_p=m_p r_p^2/3\simeq7.8\times10^{-5}$ kg m$^2$; the remainder of $J_r$ is an allowance for the rotating bell and adapter. The selected X2216 V3 motor and APC9060 supplier test provide the thrust--RPM calibration and static power curve \cite{sunnyskyv3}. The quadratic approximation predicts about 6627 rpm at 500 gf versus 6899 rpm measured on the supplier bench; this difference is retained as model uncertainty.
+
+Electrical power is the interpolated manufacturer input power $P_{\rm stat}(F_i)$ plus positive rotor acceleration work with efficiency $\eta_a=0.75$, and an incremental copper-loss proxy. With $K_t=60/(2\pi\,880)$ N m/A, $R_e=0.089$ $\Omega$ (proxy), $[u]_+=\max(u,0)$,
+\begin{align}
+P_i&=1.10\left(P_{\rm stat}(F_i)+\frac{[(Q_{m,i}-Q_{a,i})\Omega_i]_+}{\eta_a}+R_e[(Q_{m,i}/K_t)^2-(Q_{a,i}/K_t)^2]_+\right),\\
+\dot E&=(\sum_iP_i+8\,\mathrm W)/3600.
+\end{align}
+The extra 10\% is an assumed loss margin; steady losses are already in the test curve. No regeneration is credited. A 13.2 V screening voltage is used for estimated DC currents, not a measured battery-sag model.
+
+\section{Numerical Results and Performance Discussion}
+\subsection{G1: 120-second hover and recovery}
+SciPy's adaptive RK45 integrates the nonlinear equations with relative tolerance $3\times10^{-7}$, absolute tolerance $10^{-9}$ and maximum step 0.025 s; output is sampled at no more than 0.05 s intervals, with ground events located by the integrator. All reported metrics use simulated states, not reference positions. The nominal hover starts at $(0,0,1)$ m, zero velocity and level attitude, with each rotor at $\Omega_h=\sqrt{mg/(4k_f)}$. It holds equilibrium for 120 s. The additional recovery run starts at $(0.08,-0.05,1.10)$ m and roll $5^\circ$, with zero velocities and nominal rotor speeds. After a 15 s acquisition interval the remaining 120 s constitute the hover test. The maximum 3D position error during this hold is \HoverErr{} m. This demonstrates controller recovery from the stated initial offset, not robustness to arbitrary wind or sensor errors.
+\fig{.92}{hover_recovery_pose.png}{G1 disturbed hover: all six configuration histories. Dashed lines are references; angles and position settle after the initial disturbance.}
+\fig{.94}{hover_recovery_actuators.png}{Actual rotor speeds, motor torques and margin-adjusted electrical power for G1 recovery.}
+The nominal hover uses \HoverEnergy{} Wh; the 135 s recovery case uses \HoverRecEnergy{} Wh. Equal rotor thrusts of 500 gf balance the 2 kg design weight. The initial correction requires differential motor torque and rotor speed, after which the speeds return to their common equilibrium.
+
+\clearpage
+\subsection{G2: circular tracking and recovery}
+The desired path is $\mathbf x_{ref}(t)=(2\cos(0.25t),2\sin(0.25t),1)^T$ m. Reference yaw is zero, and the horizontal velocity magnitude is 0.5 m/s. The nominal initial state lies on the circle with tangent velocity $(0,0.5,0)$ m/s and inward pitch $-\arctan(0.125/g)$. The recovery test starts at $(2.15,0,1.08)$ m, level and at rest, with hover rotor speeds. It acquires the moving reference for 15 s, then follows it for another 60 s. During the latter interval the largest radial error is \CircleRad{} m, mean speed \CircleSpeed{} m/s and altitude error \CircleAlt{} m. The analytical steady tilt is $\arctan(v^2/(Rg))=0.730^\circ$; the small oscillating roll and pitch histories agree with the direction of the rotating centripetal acceleration.
+\fig{.65}{circle_recovery_pose.png}{All six G2 configuration histories. Roll and pitch vary periodically because yaw is held constant.}
+\fig{.80}{circle_tracking.png}{Equal-axis path, radial error and speed; dotted line marks the start of the 60 s evaluation interval.}
+\fig{.80}{circle_recovery_actuators.png}{G2 rotor and power histories. Overlapping traces are expected in near-trim flight.}
+
+\clearpage
+\subsection{G3: takeoff, two straight legs, left yaw and landing}
+The reference uses quintic position transitions $h(u)=10u^3-15u^4+6u^5$ for normalized segment time $u\in[0,1]$. The clock is reset to zero at physical liftoff after \Spool{} s of motor spool-up. Climb is 0--5 s, first leg 6--11 s along $+x$, stop 11--13 s, left yaw 13--16 s, settle 16--18 s, second leg 18--23 s along $+y$, stop 23--26 s. Descent begins at 26 s. Its velocity smoothly ramps to $-0.0075$ m/s in 2 s, then continues at this rate until ground contact; this deliberately meets the stricter interpretation of a 1 cm/s limit throughout descent. The specified 5 m and 1 m/s are assessed over the actual five-second windows; the stop speed is measured just before yaw or landing.
+\begin{center}\begin{tabularx}{\linewidth}{@{}lXX@{}}\toprule
+Quantity & First leg & Second leg\\\midrule
+Displacement along leg (m) & \LegOne{} & \LegTwo{}\\
+Average displacement speed (m/s) & \SpeedOne{} & \SpeedTwo{}\\
+Maximum altitude error (m) & \AltOne{} & \AltTwo{}\\
+Maximum cross-track error (m) & \CrossOne{} & \CrossTwo{}\\
+Speed after stop (m/s) & \StopOne{} & \StopTwo{}\\\bottomrule\end{tabularx}\end{center}
+The second leg begins at yaw \YawAtLeg{}$^\circ$. Actual ground contact occurs \ContactTime{} s after liftoff with $\dot z=\TouchdownV$ m/s; maximum absolute descent velocity is \MaxDescent{} m/s. Contact height is zero to event-solving precision. Horizontal landing error is \LandingError{} m. The report does not equate an above-ground settling time with touchdown.
+\fig{.76}{mission_pose.png}{All six G3 configuration histories, including the long, rate-limited vertical descent.}
+\fig{.85}{mission_tracking.png}{Planar route, horizontal speed during translation, and the complete descent velocity. The point is the event-detected touchdown; the dashed line is the descent limit.}
+
+\clearpage
+\subsection{Actuator limits, numerical checks and energy feasibility}
+\fig{.81}{mission_actuators.png}{G3 actual rotor speeds, motor shaft torque and electrical input power, including startup and descent.}
+\fig{.62}{energy.png}{Independent test energies (not a continuous combined mission) compared with the usable battery budget.}
+\begin{center}\begin{tabularx}{\linewidth}{@{}lrrrrX@{}}\toprule
+Test & Wh & Max rpm & Max N m & Max A/motor & Result\\\midrule
+G1 nominal & \HoverEnergy & \HoverRPM & \HoverQ & \HoverA & 120 s equilibrium\\
+G1 recovery & \HoverRecEnergy & \HoverRecRPM & \HoverRecQ & \HoverRecA & 120 s after recovery\\
+G2 nominal & \CircleEnergy & \CircleRPM & \CircleQ & \CircleA & 60 s tracking\\
+G2 recovery & \CircleRecEnergy & \CircleRecRPM & \CircleRecQ & \CircleRecA & 60 s after recovery\\
+G3 mission & \MissionEnergy & \MissionRPM & \MissionQ & \MissionA & Ground event\\\bottomrule\end{tabularx}\end{center}
+The 4S 4 Ah battery stores nominally 59.2 Wh; an 80\% usable-energy budget gives 47.36 Wh. The three nominal independent tests sum to \Combined{} Wh; replacing G1/G2 with their longer recovery tests gives \CombinedRec{} Wh. These sums demonstrate an energy margin for the specified tests individually and as an arithmetic screening budget; actual transitions between tests are not simulated. At 13.2 V the largest estimated pack current is \PackA{} A; the 70C label implies 280 A nominal arithmetic capability, not a verified sustained discharge rating. Startup approaches the 60 A connector class; verify wiring, or use a higher-rated connector/slower spool ramp. Peak estimated current per ESC is below 30 A; actual phase currents, connector heating, thermal limits and voltage sag require bench verification. The simulated maximum speed is below 9372 rpm. The 880 rpm/V no-load screening at 16.8 V gives 14784 rpm, tip Mach 0.516 (343 m/s speed of sound), below Mach 0.6 and the APC thin-electric limit of 150000/9 rpm \cite{apcrpm}.
+
+Halving the maximum integration step to 0.0125 s and tightening relative tolerance to $10^{-8}$ changed G3 energy by \EnergyDelta{} Wh and first-leg distance by \LegDelta{} m. Holding the controller estimate fixed and varying plant rotor inertia by $\pm50\%$ gives G3 energies \SensEnergyLow{}--\SensEnergyHigh{} Wh and maximum descent speeds \SensDescentLow{}--\SensDescentHigh{} m/s (low/high inertia). Convergence does not imply experimental validation.
+
+
+\subsection{Hardware sizing and power feasibility}
+The \SI{2}{kg} loaded design requires approximately \SI{500}{gf} per
+motor in hover. The design caps rotor thrust at \SI{1000}{gf}, giving
+a nominal thrust-to-weight ratio of two. The simulation uses the
+SunnySky X2216 V3 880 KV with APC9060 static test data at \SI{14.8}{V}
+\cite{sunnyskyv3}: \SI{500}{gf} corresponds to \SI{78.44}{W}, and
+\SI{1000}{gf} to \SI{213.12}{W}. The static thrust per input watt is
+not dimensionless motor efficiency. Battery energy, current and tip
+speed screening are reported in the preceding actuator and energy
+subsection.
+
+
+The chosen \SI{9}{in} propeller has radius \SI{0.1143}{m}. At nominal
+\SI{14.8}{V}, the \(880\) \si{rpm/V} rating implies an approximate
+\emph{no-load} ceiling of \SI{13024}{rpm}; its corresponding tip Mach
+number is \(M_{\rm tip}\approx0.454\) for
+\(a=\SI{343}{m/s}\). At the fully charged \SI{16.8}{V}
+nominal 4S limit, the same no-load estimate rises to \SI{14784}{rpm}
+and \(M_{\rm tip}\approx0.516\), both below the project's
+suggested \(M_{\rm tip}<0.6\). APC's published thin-electric 9-inch
+limit is \(150000/9\approx\SI{16667}{rpm}\)
+\cite{apcrpm}. These are screening estimates, not loaded-RPM measurements.
+
+\begin{table}[ht]
+\centering\small
+\caption{Onboard mass and indicative procurement costs.}
+\begin{tabularx}{\linewidth}{@{}Xrr@{}}\toprule
+Onboard component (quantity) & Mass (kg) & Est. USD\\\midrule
+SunnySky X2216 V3 880 KV (4) \cite{sunnyskyv3} & .2700 & 75.96\\
+Prop adapters (4, estimated, included with motors) & .0320 & --\\
+APC 9x6E / 9x6EP (2 each) \cite{apce,apcep} & .0714 & 12.88\\
+Hobbywing XRotor 30 A ESCs (4) \cite{esc} & .0240 & 51.96\\
+MicoAir H743 V2 controller \cite{fc} & .0100 & 72.99\\
+MicoAir MTF-01P flow/range sensor \cite{sensor} & .0080 & 41.99\\
+HiModel X340 frame \cite{frame} & .1900 & 36.00\\
+Gaoneng GNB 4S 4000 mAh 70C XT60 \cite{battery} & .3220 & 57.00\\
+RadioMaster RP1 ELRS receiver & .0022 & 18.99\\
+Power distribution harness and wiring & .0500 & estimate pending\\
+Fasteners/standoffs & .0200 & 5.00\\
+Mount plate, straps, landing supports (estimate) & .0500 & estimate pending\\\midrule
+Dry subtotal & \DryMass & \$372.77*\\
+Centered steel test ballast (proposed) & \PayloadMass & pending\\
+Loaded total & 2.0000 & --\\\bottomrule\end{tabularx}
+\label{tab:bom}
+\end{table}
+*Known price subtotal only. Ground equipment: RadioMaster Pocket ELRS transmitter (team estimate \$76.99), two compatible 18650 cells, 4S-capable balance charger and power supply (not included in onboard mass). The test ballast is a proposed 120 by 100 mm steel plate of thickness \BallastThick{} mm at 55 mm below the rotor plane, mounted centrally with rated retention. Its proposed position leaves room for the downward sensor below the payload and landing supports; actual mounting clearance and safe loading must be checked. The MTF-01P provides optical flow and range, but its minimum flow distance and centimeter-scale range accuracy mean the simulated touchdown cannot be guaranteed by that sensor alone \cite{sensor}.
+
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.91\linewidth]{figures/Drone.png}
+\caption{Quadcopter with components attached}
+\label{fig:figures/Drone.png}
+\end{figure}
+
+
+For an \(X\) layout with diagonal wheelbase \(W=2L=\SI{0.340}{m}\),
+adjacent motor centers are separated by \(W/\sqrt 2\simeq
+\SI{0.2404}{m}\). Two 9-inch propeller discs have combined radii
+\SI{0.2286}{m}, leaving only \SI{0.0118}{m} of nominal inter-propeller
+tip clearance. The team's \(0.1r_{\rm prop}\) target
+is therefore nearly met. The propeller-to-frame clearance is 42.45 mm. This was found measuring the vertical distance between the red frame to the bottom of one of the props as shown in the CAD model seen in Figure 13. The SunnySky X2216 has a stator diameter of 22 mm and a stator height of 16 mm. It shares the same nominal stator diameter as the 2204--2212 motors recommended for the X340 frame \cite{frame}. The additional stator height is along the motor shaft. Direct mounting with M3 bolts depends on the frame's hole spacing. HiModel does not publish the spacing of the mounting holes\cite{frame}. The motor kits already come with a shaft adapter for the APC 9x6 props. The final assembly check also includes propeller-to-frame clearance, battery fit, and propeller adapter fit. 
+
+The Gaoneng battery measures \(139 \times 43 \times 26\) mm\cite{battery}. From those dimensions, the height is 26 mm. The battery is to be mounted on the top side of the frame, held in by the extra carbon fiber plate that comes from the HiModel kit\cite{frame}, along with straps longer standoffs to fit the battery's 26 mm height. In Figure 13,the Carbon fiber plate is colored gray, and the standoffs are colored pale cyan. The carbon fiber plate is clear of the 0.2286 m diameters formed by the spinning props. To fit the 26 mm height of the battery along with straps and velcro, 33 mm standoffs are chosen, to give 7 mm of extra clearance. The flight controller will go on top of the gray plate. It is colored in lime green. The radii formed by the props does not go over the flight controller, leaving adequate space for wiring, while the ESCs colored pink will be placed on the booms. Each ESC measures \(23.8 \times 14.5 \times 5.8\) mm \cite{esc}.
+
+
+The onboard component estimate is \SI{\DryMass}{kg}, leaving
+\SI{\PayloadMass}{kg} for the proposed centered payload. The numerical
+model assumes a steel test ballast of the geometry stated above.
+The team's CAD layout provides a basis for checking placement and
+clearance; the analytical inertia estimate is not a CAD measurement.
+The estimated thrust margin alone does not establish the frame's loaded
+structural rating or safe attachment. The X340 supplier recommends
+smaller motor sizes and a 3S configuration \cite{frame}.
+
+
+\textbf{Requirement assessment.} ER1 and ER2 are satisfied by the nonlinear six-DOF, four-motor model. ER3 is supported by the numerical test energies and assumed losses. ER4 is supported at the design-estimate level by the loaded mass and commercial propulsion data, but mechanical and thermal verification remains open. G1 and G2 are demonstrated over the required durations after acquisition; G3 reaches the intended route and stop/yaw/landing conditions within the reported numerical errors. The assignment gives no tolerances for distance, altitude or speed; the team uses engineering screening tolerances of 0.01 m, 0.01 m/s and 1 degree at the relevant endpoints/steady intervals (not instructor-approved), and applies the exact 0.01 m/s descent limit. Physical sensor, structural, battery and propulsion uncertainties are not removed by successful integration.
+
+\section{Team Contributions }
+
+\textbf{Divij Butte -- Lead Engineer:} Team coordination, project requirements verification,
+technical consistency checks, peer-review response,
+integration and editing of the preliminary and final
+reports, and coordination of simulation validation.
+
+\textbf{Maya Anderson -- Design Engineer:} Quadcopter background
+research; initial introduction and nomenclature; coordinate conventions;
+initial translational and rotational model derivations; CAD model.
+
+\textbf{Henry Darlage -- Procurement / Quality Control:}
+Initial motor, propeller, ESC, battery, frame, and electronics research;
+physical design geometry; final mass, current, power, and cost estimates.
+
+\textbf{Andrew Park -- Software and Implementation Lead:} Software validation, analysis and implementation; test responsibility per draft. 
+
+
+\noindent\textbf{Code Availability (RR5):}
+The complete source code and generated figures
+are available in the team's
+\href{https://github.com/divijb45/ae352_project}
+{GitHub repository}.
+
+
+
+\begin{thebibliography}{99}\small
+\bibitem{kim} J. Kim, S. A. Gadsden, and S. A. Wilkerson,
+``A Comprehensive Survey of Control Strategies for Autonomous Quadrotors,''
+ arXiv:2005.09858, 2020.
+\bibitem{shakhatreh} H. Shakhatreh, A. Sawalmeh, A. Al-Fuqaha, Z. Dou, E. Almaita, I. Khalil, N. S. Othman, A. Khreishah, and M. Guizani,
+``Unmanned Aerial Vehicles: A Survey on Civil Applications and Key Research
+Challenges,'' \emph{IEEE Access}, 2019; preprint arXiv:1805.00881.
+\bibitem{dhs} U.S. Department of Homeland Security Science and Technology
+Directorate, ``Snapshot: First Responders Assess Drones for Search and Rescue
+Missions,'' Apr.\ 2, 2020.
+\url{https://dhs.gov/science-and-technology/news/2020/04/02/snapshot-first-responders-assess-drones-search-and-rescue-missions}.
+\bibitem{mahony} R. Mahony, V. Kumar, and P. Corke,
+``Multirotor Aerial Vehicles: Modeling, Estimation, and Control of Quadrotor,''
+\emph{IEEE Robotics \& Automation Magazine}, 2012.
+\bibitem{sunnysky} SunnySky USA, ``X2216 Brushless Motors, Short Shaft,''
+motor characteristics and APC9060 thrust/current table.
+\url{https://sunnyskyusa.com/products/sunnysky-x2216-brushless-motors}.
+\bibitem{sunnyskyv3} SunnySky USA, X Series V3 X2216 V3 brushless motor
+(880 KV, short shaft), APC9060 thrust--RPM and static power table.
+\url{https://sunnyskyusa.com/products/sunnysky-x2216}.
+\bibitem{apce} APC Propellers, ``9x6E Thin Electric,''
+\url{https://www.apcprop.com/product/9x6e/}.
+\bibitem{apcep} APC Propellers, ``9x6EP Thin Electric Pusher,''
+\url{https://www.apcprop.com/product/9x6ep/}.
+\bibitem{apcrpm} APC Propellers, ``Propeller RPM Limits,''
+\url{https://www.apcprop.com/technical-information/rpm-limits/}.
+\bibitem{esc} Hobbywing, ``XRotor Micro BLHeli-s 30A DShot600,''
+\url{https://www.hobbywing.com/en/index.php/products/xrotor-micro-blheli-s-30a-dshot600185.html}.
+\bibitem{fc} MicoAir, MicoAir743v2 flight controller.
+\url{https://micoair.com/flightcontroller_micoair743v2/}.
+\bibitem{frame} HiModel, ``TRD CNC X340 High Rigidity Aluminum Quadcopter Frame Kit,''
+\url{https://www.himodel.com/multi_rotors/TRD_CNC_X340_High_Rigidity_Aluminum_Quadcopter_Frame_Kit.html}.
+\bibitem{battery} DroneDynamics, ``GAONENG GNB 4S 14.8V 4000mAh 70C LiPo Battery XT60,'' \url{https://dronedynamics.ca/products/gaoneng-gnb-4s-14-8v-4000mah-70c-lipo-battery-xt60}.
+\bibitem{sensor} MicoAir, MTF-01P user manual.
+\url{https://micoair.com/en/docs/sensors/sensors/mtf-01p-sensors}.
+\end{thebibliography}
+
+\end{document}
